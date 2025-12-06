@@ -1,0 +1,22 @@
+{
+  "name": "vision-voice-control-client",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "@nut-tree-fork/nut-js": "^4.2.6",
+    "child_process": "^1.0.2",
+    "clipboardy": "^5.0.1",
+    "fs": "^0.0.1-security",
+    "screenshot-desktop": "^1.15.3",
+    "sharp": "^0.34.5",
+    "tesseract.js": "^6.0.1",
+    "ws": "^8.18.3"
+  }
+}
