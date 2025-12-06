@@ -1,10 +1,10 @@
-// gemini.js
+
 import "dotenv/config";
 import { GoogleGenAI } from "@google/genai";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
-// Helper to extract text from Gemini response
+
 function extractText(response) {
   try {
     return response.candidates?.[0]?.content?.parts?.[0]?.text || "";
@@ -13,7 +13,7 @@ function extractText(response) {
   }
 }
 
-// Simple webSearch wrapper (LLM-only)
+
 export async function webSearch(description) {
   try {
     const resp = await ai.models.generateContent({
@@ -29,7 +29,7 @@ export async function webSearch(description) {
   }
 }
 
-// Vision: find image in screenshot (returns bbox or null)
+
 export async function findImageAI(base64Image, description) {
   try {
     const prompt = `
@@ -66,10 +66,7 @@ Example: {"x": 500, "y": 500, "width": 100, "height": 50, "confidence": 0.9}
   }
 }
 
-// ULTRA planner prompt (with YouTube safety)
-// -----------------------------
-// 3. ULTRA PLANNER
-// -----------------------------
+
 export async function planActions(instruction, memory = {}, history = []) {
   try {
     const memoryJson = JSON.stringify(memory, null, 2);
@@ -247,7 +244,7 @@ USER REQUEST:
 
     let parsed = JSON.parse(jsonMatch[0]);
 
-    // 🔥 FIX: Convert accidental "action" → "type"
+
     parsed = parsed.map(step => {
       if (step.action) {
         step.type = step.action;

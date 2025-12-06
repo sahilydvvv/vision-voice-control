@@ -1,12 +1,3 @@
-// Rewritten client.js — optimized mouse accuracy, DPI handling, queue separation, retries
-// Key fixes:
-// - Separate vision (AI) requests from the input-action queue
-// - Convert normalized (0-1000) coordinates to actual screen pixels using nut-js screen width/height
-// - Use smooth step movement to avoid overshoot instead of single setPosition
-// - Use conservative mouse speed and small autoDelay
-// - Add small buffer waits before clicking and retry logic if confidence is low
-// - Keep existing websocket protocol so it works with your server at ws://localhost:8000
-
 import WebSocket from "ws";
 import { exec } from "child_process";
 import {
@@ -20,12 +11,8 @@ import {
 
 import screenshot from "screenshot-desktop";
 import clipboard from "clipboardy";
-
-// -----------------------------
-// CONFIG
-// -----------------------------
-mouse.config.autoDelayMs = 5;          // tiny post-action delay for stability
-mouse.config.mouseSpeed = 250;        // conservative speed (250 is smooth & accurate)
+mouse.config.autoDelayMs = 5;
+mouse.config.mouseSpeed = 250;
 
 const ACTION_QUEUE = [];
 let processing = false;
@@ -46,14 +33,9 @@ async function processQueue() {
     console.error("Action error:", err);
   }
   processing = false;
-  // process next (allow microtask scheduling)
   setImmediate(processQueue);
 }
 
-// -----------------------------
-// Smooth movement helper
-// Move in small steps (linear interp) to avoid overshoot
-// -----------------------------
 async function smoothMoveTo(targetX, targetY, steps = 8, stepDelayMs = 8) {
   try {
     const current = await mouse.getPosition();
@@ -64,21 +46,15 @@ async function smoothMoveTo(targetX, targetY, steps = 8, stepDelayMs = 8) {
       const x = startX + (targetX - startX) * t;
       const y = startY + (targetY - startY) * t;
       await mouse.setPosition(new Point(Math.round(x), Math.round(y)));
-      // small pause to allow OS to render pointer; autoDelayMs handles some of this but explicit wait helps
       await new Promise(r => setTimeout(r, stepDelayMs));
     }
   } catch (e) {
-    // fallback: direct setPosition
     console.warn("smoothMoveTo fallback:", e);
     await mouse.setPosition(new Point(Math.round(targetX), Math.round(targetY)));
   }
 }
 
-// -----------------------------
-// Coordinate mapping (normalized 0-1000 → pixels)
-// -----------------------------
 async function normalizedToPixels(obj) {
-  // obj has x,y,width,height in 0..1000
   const screenWidth = await screen.width();
   const screenHeight = await screen.height();
 
@@ -99,11 +75,6 @@ async function normalizedToPixels(obj) {
   };
 }
 
-// -----------------------------
-// WS client (this file)
-// Vision requests are handled immediately (not enqueued)
-// Mouse/keyboard actions go through queue for orderly execution
-// -----------------------------
 let ws;
 let shouldReconnect = true;
 const RECONNECT_DELAY = 3000;
@@ -136,9 +107,6 @@ function connect() {
         ACTION_QUEUE.length = 0; // Clear queued actions
         break;
 
-      // --------------------------
-      // Planner actions (these affect the desktop) — enqueue them
-      // --------------------------
       case "mouse_move":
         enqueueAction(async () => {
           await mouse.setPosition(new Point(data.x, data.y));
@@ -166,12 +134,9 @@ function connect() {
         });
         break;
 
-        // Helper to find key code from string
         function getKey(name) {
           if (!name) return null;
           const upper = name.toUpperCase();
-
-          // Manual mappings for common discrepancies
           if (upper === "ENTER") return Key.Return;
           if (upper === "RETURN") return Key.Return;
           if (upper === "ESC") return Key.Escape;
@@ -188,14 +153,9 @@ function connect() {
           if (upper === "DOWN") return Key.Down;
           if (upper === "LEFT") return Key.Left;
           if (upper === "RIGHT") return Key.Right;
-
-          // Try direct lookup (e.g. "A", "F1")
           if (Key[upper]) return Key[upper];
-
-          // Try PascalCase (e.g. "PageUp", "Print")
           const pascal = name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
           if (Key[pascal]) return Key[pascal];
-
           return null;
         }
 
@@ -242,7 +202,7 @@ function connect() {
         break;
 
       case "screenshot_request":
-        // immediate: capture & forward to server
+
         (async () => {
           try {
             const buffer = await screenshot({ format: "png" });
@@ -253,27 +213,23 @@ function connect() {
         })();
         break;
 
-      // --------------------------
-      // find_image: VISION flow — handle immediately (not enqueued) but perform robust clicking afterwards
-      // --------------------------
+
       case "find_image":
         (async () => {
           console.log("📸 find_image requested: ", data.description);
           try {
-            // 1) take screenshot (fresh)
+
             const buffer = await screenshot({ format: "png" });
-            // 2) send to server for AI (server will call findImageAI and return coords via find_image_result)
+
             ws.send(JSON.stringify({ type: "image_for_ai", screenshot: buffer.toString("base64"), description: data.description }));
-            // we don't block here — wait for find_image_result
+
           } catch (e) {
             console.error("find_image capture/send error:", e);
           }
         })();
         break;
 
-      // --------------------------
-      // AI returned bounding box
-      // --------------------------
+
       case "find_image_result":
         (async () => {
           if (!data.coords) {
@@ -281,18 +237,18 @@ function connect() {
             return;
           }
 
-          // Calculate pixels
+
           const mapped = await normalizedToPixels(data.coords);
           console.log(`Mapped target center: (${mapped.cx}, ${mapped.cy}) — box ${mapped.width}x${mapped.height} on ${mapped.screenWidth}x${mapped.screenHeight}`);
 
-          // Enqueue the action
+
           await enqueueAction(async () => {
-            // move smoothly
+
             await smoothMoveTo(mapped.cx, mapped.cy, 10, 8);
-            // final micro-correction
+
             await mouse.setPosition(new Point(mapped.cx, mapped.cy));
 
-            // tiny pause
+
             await new Promise(r => setTimeout(r, 80));
 
             await mouse.click(Button.LEFT);
